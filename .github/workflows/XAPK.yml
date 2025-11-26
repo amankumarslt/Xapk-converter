@@ -1,0 +1,67 @@
+name: Convert XAPK to APK (Uber Signer)
+
+on:
+  push:
+    paths:
+      - '**/*.xapk'
+  workflow_dispatch:
+
+jobs:
+  convert-and-sign:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      # 1. Checkout Code
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      # 2. Setup Java 17 (Required for both tools)
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      # 3. Download Tools (APKEditor & Uber Apk Signer)
+      - name: Download Tools
+        run: |
+          # Download APKEditor v1.4.5 (Latest)
+          wget -O APKEditor.jar https://github.com/REAndroid/APKEditor/releases/download/V1.4.5/APKEditor-1.4.5.jar
+          
+          # Download Uber Apk Signer v1.3.0
+          wget -O uber-apk-signer.jar https://github.com/patrickfav/uber-apk-signer/releases/download/v1.3.0/uber-apk-signer-1.3.0.jar
+
+      # 4. Convert XAPK -> APK (Merge)
+      - name: Merge XAPK
+        run: |
+          # Find the first XAPK file
+          XAPK_FILE=$(find . -name "*.xapk" | head -n 1)
+          
+          if [ -z "$XAPK_FILE" ]; then
+            echo "::error::No .xapk file found in the repository!"
+            exit 1
+          fi
+
+          echo "Found file: $XAPK_FILE"
+          
+          # Run Merge Command
+          java -jar APKEditor.jar m -i "$XAPK_FILE" -o "merged_unsigned.apk"
+
+      # 5. Sign & Align (Using Uber Apk Signer)
+      - name: Sign and Align
+        run: |
+          # This tool automatically zipaligns and signs with a debug keystore
+          java -jar uber-apk-signer.jar --apks "merged_unsigned.apk"
+          
+          # Rename the output to something simple for the artifact upload
+          # Uber signer usually appends '-aligned-debugSigned' to the filename
+          mv merged_unsigned-aligned-debugSigned.apk Final_App.apk
+
+      # 6. Upload Result
+      - name: Upload Signed APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Converted-Signed-APK
+          path: Final_App.apk
